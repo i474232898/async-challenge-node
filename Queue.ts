@@ -1,26 +1,44 @@
-import {  Message } from "./Database";
+import { Message } from './Database';
 
 export class Queue {
-    private messages: Message[]
+  private messages: Message[];
+  private lockSet: Set<string>;
+  private processing: Map<string, string>;
 
-    constructor() {
-        this.messages = []
-    }
+  constructor() {
+    this.messages = [];
+    this.processing = new Map();
+    this.lockSet = new Set();
+  }
 
-    Enqueue = (message: Message) => {
-        this.messages.push(message)
-    }
+  Enqueue = (message: Message) => {
+    this.messages.push(message);
+  };
 
-    Dequeue = (workerId: number): Message | undefined => {
-        return this.messages.splice(0,1)[0]
-    }
+  Dequeue = (workerId: number): Message | undefined => {
+    let offset = this.getOffset();
+    if (offset === -1) return;
+    let msg = this.messages.splice(offset, 1)[0];
 
-    Confirm = (workerId: number, messageId: string) => {
+    this.lockSet.add(msg.key);
+    this.processing.set(msg.id, msg.key);
 
-    }
+    return msg;
+  };
 
-    Size = () => {
-        return this.messages.length
-    }
+  private getOffset = () => {
+    for (let offset = 0; offset < this.messages.length; offset++)
+      if (!this.lockSet.has(this.messages[offset].key)) return offset;
+
+    return -1;
+  };
+
+  Confirm = (workerId: number, messageId: string) => {
+    this.lockSet.delete(this.processing.get(messageId) || '');
+    this.processing.delete(messageId);
+  };
+
+  Size = () => {
+    return this.messages.length;
+  };
 }
-
